@@ -1,0 +1,32 @@
+name: manter-supabase-acordado
+# Pinga o /saude da funcao de licencas todo dia para o projeto Supabase gratuito nunca pausar.
+# Um heartbeat a cada ~5 dias faz um commit para o proprio GitHub Actions nao ser desativado.
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping /saude (mantem o Supabase das licencas acordado)
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /tmp/r -w "%{http_code}" --max-time 40 "https://kqwirajucfaghpvxiaoc.supabase.co/functions/v1/licencas/saude" || echo 000)
+            echo "tentativa $i: HTTP $code"
+            if [ "$code" = "200" ]; then cat /tmp/r; echo; break; fi
+            sleep 30
+          done
+      - name: Heartbeat (mantem o Actions ativo)
+        run: |
+          agora=$(date -u +%s); antes=0
+          if [ -f .keepalive ]; then antes=$(date -u -d "$(head -c 10 .keepalive)" +%s 2>/dev/null || echo 0); fi
+          if [ $((agora - antes)) -ge 432000 ]; then
+            date -u +"%Y-%m-%d ping diario do /saude" > .keepalive
+            git config user.name "boletobot-keepalive"
+            git config user.email "boletobot-w@users.noreply.github.com"
+            git add .keepalive && git commit -m "keepalive $(date -u +%F)" && git push
+          else echo "heartbeat recente, sem commit hoje"; fi
